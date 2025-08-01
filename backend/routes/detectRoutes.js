@@ -52,14 +52,6 @@ router.get(
   detectController.detectStream
 );
 
-// Video file detection
-router.post(
-  "/detect-video",
-  authenticateToken,
-  uploadSingle,
-  detectController.detectVideo
-);
-
 // Multi-feature recognition (image + ID tracking)
 router.post(
   "/detect-with-recognition",

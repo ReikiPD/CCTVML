@@ -1,3 +1,4 @@
+// app/(your-folder)/TestingPage.tsx
 "use client";
 
 import { useState, useEffect, useRef } from "react";
@@ -12,168 +13,116 @@ type Detection = {
   person_id?: number;
   is_new_person?: boolean;
   similarity_score?: number;
-  has_face?: boolean;
 };
 
 export default function TestingPage() {
   const router = useRouter();
-  const [token, setToken] = useState<string | null>(null);
 
-  // Controls
+  // --- mode & shared settings ---
+  const [mode, setMode] = useState<"local" | "stream">("local");
   const [streamUrl, setStreamUrl] = useState("");
   const [confidence, setConfidence] = useState(0.5);
   const [recognitionMode, setRecognitionMode] = useState(false);
-  const [similarityThreshold, setSimilarityThreshold] = useState(0.7);
-  const [alarmEnabled, setAlarmEnabled] = useState(true);
 
-  // Streaming state
-  const [streaming, setStreaming] = useState(false);
-  const [error, setError] = useState("");
-
-  // Local webcam refs
+  // --- local webcam refs & state ---
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [localStreaming, setLocalStreaming] = useState(false);
+  const [localError, setLocalError] = useState("");
 
-  // On load, check auth
+  // --- MJPEG stream ref & state ---
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [streamingImg, setStreamingImg] = useState(false);
+
+  // --- auth guard ---
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const t = localStorage.getItem("token");
-      if (!t) {
-        router.push("/login");
-      } else {
-        setToken(t);
-      }
-    }
+    const token = typeof window !== "undefined" && localStorage.getItem("token");
+    if (!token) router.push("/login");
   }, [router]);
 
-  // Build MJPEG URL
-  const mjpegSrc = () => {
-    const params = new URLSearchParams({
-      url: streamUrl,
-      confidence: confidence.toString(),
-    });
-    if (recognitionMode) {
-      params.set("similarity_threshold", similarityThreshold.toString());
-      params.set("alarm", alarmEnabled ? "true" : "false");
-    }
-    return `http://localhost:8000/detect_mjpeg/?${params.toString()}`;
-  };
-
-  // Start either MJPEG or local camera
-  const startStream = async () => {
-    setError("");
-    if (streamUrl.trim()) {
-      // MJPEG mode
-      setStreaming(true);
-      return;
-    }
-    // Local webcam mode
+  // --- start local webcam + detection loop ---
+  const startLocal = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) videoRef.current.srcObject = stream;
-      setStreaming(true);
+      videoRef.current!.srcObject = stream;
+      setLocalStreaming(true);
+      setLocalError("");
 
-      // Capture frames every 700ms (or 1200ms if recognition)
-      const intervalMs = recognitionMode ? 1200 : 700;
-      intervalRef.current = setInterval(captureAndDetect, intervalMs);
+      intervalRef.current = setInterval(async () => {
+        const vid = videoRef.current;
+        const cv = canvasRef.current;
+        if (!vid || !cv) return;
+        cv.width = vid.videoWidth;
+        cv.height = vid.videoHeight;
+        const ctx = cv.getContext("2d")!;
+        ctx.drawImage(vid, 0, 0);
+        cv.toBlob(async (blob) => {
+          if (!blob) return;
+          const form = new FormData();
+          form.append("file", blob, "frame.jpg");
+          form.append("confidence", confidence.toString());
+          const endpoint = recognitionMode ? "/api/detect-with-recognition" : "/api/detect";
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+            body: form,
+          });
+          if (!res.ok) return;
+          const { detections } = await res.json();
+          ctx.drawImage(vid, 0, 0);
+          ctx.lineWidth = 2;
+          detections.forEach((d: Detection) => {
+            const [x1, y1, x2, y2] = d.box.map((n) => Math.round(n));
+            const w = x2 - x1, h = y2 - y1;
+            const color = d.is_new_person ? "red" : "lime";
+            ctx.strokeStyle = color;
+            ctx.strokeRect(x1, y1, w, h);
+            let label = `${d.label} ${Math.round(d.confidence * 100)}%`;
+            if (recognitionMode && d.person_id != null) {
+              label = `ID${d.person_id} ${Math.round((d.similarity_score||0)*100)}%`;
+            }
+            const textW = ctx.measureText(label).width;
+            ctx.fillStyle = "rgba(0,0,0,0.6)";
+            ctx.fillRect(x1, y1 - 20, textW + 8, 20);
+            ctx.fillStyle = color;
+            ctx.fillText(label, x1 + 4, y1 - 16);
+          });
+        }, "image/jpeg");
+      }, recognitionMode ? 1200 : 700);
     } catch (err) {
       console.error(err);
-      setError("Cannot access local camera");
+      setLocalError("Gagal mengakses kamera lokal");
     }
   };
 
-  const stopStream = () => {
-    // Stop MJPEG
-    setStreaming(false);
-    // Stop local webcam
+  const stopLocal = () => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-    if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream)
-        .getTracks()
-        .forEach((t) => t.stop());
-      videoRef.current.srcObject = null;
-    }
-    // clear overlay
-    if (canvasRef.current) {
-      const ctx = canvasRef.current.getContext("2d");
-      if (ctx)
-        ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-    }
+    (videoRef.current?.srcObject as MediaStream)
+      ?.getTracks()
+      .forEach((t) => t.stop());
+    videoRef.current!.srcObject = null;
+    setLocalStreaming(false);
   };
 
-  // For local webcam: capture & send to backend
-  const captureAndDetect = async () => {
-    if (!videoRef.current || !canvasRef.current || !token) return;
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  // --- MJPEG stream handlers ---
+  const startStream = () => {
+    if (!streamUrl) {
+      alert("Masukkan URL stream atau pilih Local mode.");
+      return;
+    }
+    setStreamingImg(true);
+    imgRef.current!.src = `/api/detect_mjpeg/?url=${encodeURIComponent(
+      streamUrl
+    )}&confidence=${confidence}&similarity_threshold=${recognitionMode ? 0.7 : 0}&alarm=${recognitionMode}`;
+  };
 
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      const form = new FormData();
-      form.append("file", blob, "frame.jpg");
-      form.append("model", localStorage.getItem("aiModel") || "yolov8n");
-      form.append("confidence", confidence.toString());
-      if (recognitionMode) {
-        form.append("similarity_threshold", similarityThreshold.toString());
-        form.append("alarm_enabled", alarmEnabled ? "true" : "false");
-      }
-
-      try {
-        const endpoint = recognitionMode
-          ? "http://localhost:8000/detect_with_recognition/"
-          : "http://localhost:8000/detect/";
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: form,
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const dets: Detection[] = data.detections || [];
-
-        // redraw + overlay
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        // info bar
-        ctx.fillStyle = "yellow";
-        ctx.font = "16px Arial";
-        ctx.fillText(`👥 ${dets.length} persons`, 10, 20);
-
-        dets.forEach((d) => {
-          const [x1, y1, x2, y2] = d.box;
-          const w = x2 - x1,
-            h = y2 - y1;
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = d.is_new_person ? "red" : "lime";
-          ctx.strokeRect(x1, y1, w, h);
-
-          // label background
-          ctx.fillStyle = "rgba(0,0,0,0.6)";
-          ctx.fillRect(x1, y1 - 20, 140, 20);
-          // label text
-          ctx.fillStyle = d.is_new_person ? "red" : "lime";
-          ctx.font = "14px Arial";
-          ctx.fillText(
-            d.label + " " + Math.round(d.confidence * 100) + "%",
-            x1 + 4,
-            y1 - 6
-          );
-          if (recognitionMode && d.person_id !== undefined) {
-            ctx.fillText(`ID:${d.person_id}`, x1 + 4, y1 - 36);
-          }
-        });
-      } catch (err) {
-        console.error(err);
-      }
-    }, "image/jpeg");
+  const stopStream = () => {
+    setStreamingImg(false);
+    imgRef.current!.src = "";
   };
 
   return (
@@ -181,137 +130,134 @@ export default function TestingPage() {
       <Sidebar />
       <div className="flex-1 flex flex-col">
         <Navbar />
-        <main className="flex-1 p-8 overflow-auto">
-          <h1 className="text-2xl font-bold text-white mb-6">
-            🧪 Live Testing (MJPEG & Local Cam)
+        <main className="p-6 flex-1 overflow-auto">
+          <h1 className="text-2xl font-bold text-white mb-4">
+            🧪 Live Testing (Local / MJPEG)
           </h1>
-          <div className="bg-white/95 backdrop-blur-sm p-6 rounded-xl shadow-xl max-w-4xl mx-auto space-y-6">
-            {/* URL + Start/Stop */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Stream URL (MJPEG)
-                </label>
+
+          {/* Mode selector */}
+          <div className="bg-white p-4 rounded mb-6 flex space-x-6">
+            <label className="flex items-center space-x-2">
+              <input
+                type="radio"
+                name="mode"
+                checked={mode === "local"}
+                onChange={() => setMode("local")}
+              />
+              <span>Local Webcam</span>
+            </label>
+            <label className="flex items-center space-x-2">
+              <input
+                type="radio"
+                name="mode"
+                checked={mode === "stream"}
+                onChange={() => setMode("stream")}
+              />
+              <span>Stream URL (MJPEG)</span>
+            </label>
+          </div>
+
+          {/* Controls + settings grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            {/* Mode-specific controls */}
+            {mode === "local" ? (
+              <div className="space-y-3">
+                {!localStreaming ? (
+                  <button
+                    onClick={startLocal}
+                    className="w-full bg-green-600 text-white py-2 rounded"
+                  >
+                    ▶️ Start Local Cam
+                  </button>
+                ) : (
+                  <button
+                    onClick={stopLocal}
+                    className="w-full bg-red-600 text-white py-2 rounded"
+                  >
+                    ✖️ Stop Local Cam
+                  </button>
+                )}
+                {localError && (
+                  <p className="text-red-500">{localError}</p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
                 <input
                   type="text"
+                  placeholder="rtsp://… or http://…/mjpeg"
+                  className="w-full p-2 border rounded"
                   value={streamUrl}
                   onChange={(e) => setStreamUrl(e.target.value)}
-                  placeholder="Leave blank → use local webcam"
-                  className="w-full p-2 border rounded-md"
                 />
-              </div>
-              <div className="flex space-x-2 items-end">
-                {!streaming ? (
+                {!streamingImg ? (
                   <button
                     onClick={startStream}
-                    className="flex-1 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md"
+                    className="w-full bg-green-600 text-white py-2 rounded"
                   >
-                    ▶️ Start
+                    ▶️ Start Stream
                   </button>
                 ) : (
                   <button
                     onClick={stopStream}
-                    className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md"
+                    className="w-full bg-red-600 text-white py-2 rounded"
                   >
-                    ❌ Stop
+                    ✖️ Stop Stream
                   </button>
                 )}
               </div>
-            </div>
+            )}
 
-            {/* Confidence & Recognition */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Shared settings */}
+            <div className="space-y-4">
               <div>
-                <label className="block text-sm text-gray-700 mb-1">
+                <label className="block text-white mb-1">
                   YOLO Confidence: {(confidence * 100).toFixed(0)}%
                 </label>
                 <input
                   type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
+                  min={0}
+                  max={1}
+                  step={0.05}
                   value={confidence}
                   onChange={(e) => setConfidence(+e.target.value)}
                   className="w-full"
                 />
               </div>
-              <div className="flex items-center space-x-2">
+              <label className="inline-flex items-center text-white">
                 <input
-                  id="recMode"
                   type="checkbox"
                   checked={recognitionMode}
                   onChange={(e) => setRecognitionMode(e.target.checked)}
-                  className="h-4 w-4"
+                  className="mr-2"
                 />
-                <label htmlFor="recMode" className="text-gray-700">
-                  Multi-Feature Recognition
-                </label>
-              </div>
+                Multi-Feature Recognition
+              </label>
             </div>
+          </div>
 
-            {recognitionMode && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm text-gray-700 mb-1">
-                    Sim Threshold: {(similarityThreshold * 100).toFixed(0)}%
-                  </label>
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="0.95"
-                    step="0.05"
-                    value={similarityThreshold}
-                    onChange={(e) => setSimilarityThreshold(+e.target.value)}
-                    className="w-full"
-                  />
-                </div>
-                <div className="flex items-center space-x-2">
-                  <input
-                    id="alarmOn"
-                    type="checkbox"
-                    checked={alarmEnabled}
-                    onChange={(e) => setAlarmEnabled(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  <label htmlFor="alarmOn" className="text-gray-700">
-                    Enable Alarm
-                  </label>
-                </div>
-              </div>
-            )}
-
-            {/* Stream Output */}
-            {streaming && streamUrl.trim() ? (
-              <div className="bg-black rounded-lg overflow-hidden">
-                <img
-                  src={mjpegSrc()}
-                  alt="MJPEG stream"
-                  className="w-full h-auto"
-                />
-              </div>
-            ) : null}
-
-            {/* Local webcam + detection */}
-            {streaming && !streamUrl.trim() && (
-              <div className="relative w-full aspect-video bg-black rounded-lg overflow-hidden">
+          {/* Display area */}
+          <div className="mx-auto max-w-3xl aspect-video bg-black rounded overflow-hidden relative">
+            {mode === "stream" ? (
+              <img
+                ref={imgRef}
+                alt="mjpeg-stream"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <>
                 <video
                   ref={videoRef}
                   autoPlay
-                  playsInline
                   muted
+                  playsInline
                   className="absolute inset-0 w-full h-full object-cover"
                 />
                 <canvas
                   ref={canvasRef}
                   className="absolute inset-0 w-full h-full pointer-events-none"
                 />
-              </div>
-            )}
-
-            {error && (
-              <div className="p-4 bg-red-100 text-red-700 rounded-md">
-                {error}
-              </div>
+              </>
             )}
           </div>
         </main>
