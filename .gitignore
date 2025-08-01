@@ -1,0 +1,214 @@
+# ========== GENERAL ==========
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*~
+
+# ========== NODE.JS BACKEND ==========
+# Dependencies
+backend/node_modules/
+backend/npm-debug.log*
+backend/yarn-debug.log*
+backend/yarn-error.log*
+
+# Environment variables
+backend/.env
+backend/.env.local
+backend/.env.development.local
+backend/.env.test.local
+backend/.env.production.local
+
+# Logs
+backend/logs/
+backend/*.log
+
+# Runtime data
+backend/pids/
+backend/*.pid
+backend/*.seed
+backend/*.pid.lock
+
+# Coverage directory used by tools like istanbul
+backend/coverage/
+
+# ========== PYTHON SERVICE ==========
+# Python
+backend/python-service/__pycache__/
+backend/python-service/*.py[cod]
+backend/python-service/*$py.class
+backend/python-service/*.so
+backend/python-service/.Python
+backend/python-service/build/
+backend/python-service/develop-eggs/
+backend/python-service/dist/
+backend/python-service/downloads/
+backend/python-service/eggs/
+backend/python-service/.eggs/
+backend/python-service/lib/
+backend/python-service/lib64/
+backend/python-service/parts/
+backend/python-service/sdist/
+backend/python-service/var/
+backend/python-service/wheels/
+backend/python-service/*.egg-info/
+backend/python-service/.installed.cfg
+backend/python-service/*.egg
+
+# Virtual environment (ENHANCED PROTECTION)
+backend/venv/
+backend/env/
+backend/ENV/
+backend/env.bak/
+backend/venv.bak/
+backend/python-service/venv/
+backend/python-service/env/
+**/venv/
+**/env/
+**/.venv/
+**/.env-python/
+
+# Large Python packages that should NEVER be in git
+**/site-packages/
+**/lib/python*/
+**/lib64/python*/
+**/Scripts/
+**/bin/python*
+
+# Jupyter Notebook
+backend/python-service/.ipynb_checkpoints
+
+# pyenv
+backend/python-service/.python-version
+
+# pipenv
+backend/python-service/Pipfile.lock
+
+# ========== NEXT.JS FRONTEND ==========
+# Dependencies
+frontend-cctv/node_modules/
+frontend-cctv/.pnp
+frontend-cctv/.pnp.js
+
+# Testing
+frontend-cctv/coverage/
+
+# Next.js
+frontend-cctv/.next/
+frontend-cctv/out/
+
+# Production build
+frontend-cctv/build/
+
+# Misc
+frontend-cctv/.DS_Store
+frontend-cctv/*.tsbuildinfo
+frontend-cctv/next-env.d.ts
+
+# Environment variables
+frontend-cctv/.env
+frontend-cctv/.env.local
+frontend-cctv/.env.development.local
+frontend-cctv/.env.test.local
+frontend-cctv/.env.production.local
+
+# ========== UPLOADS & MEDIA ==========
+# Uploaded files (keep structure but ignore content)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Recorded videos
+backend/record/*
+!backend/record/.gitkeep
+backend/python-service/record/*
+!backend/python-service/record/.gitkeep
+
+# Test images (keep some for development)
+backend/test*.jpg
+backend/test*.png
+backend/python-service/test*.jpg
+backend/python-service/test*.png
+
+# ========== AI MODELS ==========
+# YOLO model files (large files)
+backend/python-service/*.pt
+backend/python-service/models/
+!backend/python-service/models/.gitkeep
+
+# ========== DATABASE ==========
+# Database files (if using SQLite)
+*.db
+*.sqlite
+*.sqlite3
+
+# Database backups
+*.sql.backup
+*.dump
+
+# ========== LOGS ==========
+# Application logs
+*.log
+logs/
+log/
+
+# ========== IDE & EDITORS ==========
+# VSCode
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# JetBrains IDEs
+.idea/
+*.swp
+*.swo
+
+# Sublime Text
+*.tmlanguage.cache
+*.tmPreferences.cache
+*.stTheme.cache
+*.sublime-workspace
+*.sublime-project
+
+# ========== TEMPORARY FILES ==========
+# Temporary directories
+tmp/
+temp/
+.tmp/
+
+# Cache
+.cache/
+.parcel-cache/
+
+# ========== SECURITY ==========
+# Private keys
+*.pem
+*.key
+private/
+secrets/
+
+# ========== DOCUMENTATION ==========
+# Generated documentation
+docs/_build/
+docs/build/
+
+# ========== MISC ==========
+# Backup files
+*.bak
+*.backup
+*.orig
+
+# Archive files
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# System files
+.fuse_hidden*
+.nfs*

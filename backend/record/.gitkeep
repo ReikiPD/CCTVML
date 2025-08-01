@@ -1,0 +1,2 @@
+# This file keeps the record directory in git
+# Recorded video files will be ignored by .gitignore but this directory structure is preserved
